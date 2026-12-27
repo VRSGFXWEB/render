@@ -46,7 +46,11 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: "3.24.0"
+          # Sengaja TIDAK pin versi: beberapa plugin (package_info_plus,
+          # ffmpeg_kit_flutter_new, dll) butuh Android SDK 35+ yang cuma
+          # didukung penuh di template Gradle Flutter versi baru. Pakai
+          # "stable" tanpa flutter-version supaya selalu ambil rilis
+          # stable terbaru yang kompatibel dengan plugin-plugin terkini.
           channel: "stable"
 
       - name: Scaffold project Android (v2 embedding) lalu tempel file custom
@@ -63,6 +67,18 @@ jobs:
           if [ -d "android-overlay" ]; then
             echo "Menempel android-overlay/ ke android/ ..."
             cp -rf android-overlay/. android/
+          fi
+
+          # Pengaman ekstra: paksa compileSdk & targetSdk ke 35, apapun
+          # default bawaan versi Flutter yang kepasang, supaya plugin yang
+          # minta SDK 35+ (package_info_plus, ffmpeg_kit_flutter_new, dll)
+          # selalu kebagian. Jalan baik di build.gradle (Groovy) maupun
+          # build.gradle.kts (Kotlin DSL), tergantung versi Flutter.
+          BUILD_GRADLE=$(find android/app -maxdepth 1 -name "build.gradle*" | head -n 1)
+          if [ -n "$BUILD_GRADLE" ]; then
+            echo "Patch compileSdk/targetSdk di: $BUILD_GRADLE"
+            sed -i 's/flutter\.compileSdkVersion/35/g' "$BUILD_GRADLE"
+            sed -i 's/flutter\.targetSdkVersion/35/g' "$BUILD_GRADLE"
           fi
 
       - name: flutter pub get
