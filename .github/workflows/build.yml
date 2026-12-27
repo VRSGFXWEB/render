@@ -1,0 +1,66 @@
+name: Build APK from ZIP
+
+# Jalan otomatis tiap kali ada file .zip baru/diganti di repo (push ke main),
+# atau bisa dipicu manual lewat tab Actions -> Run workflow.
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "**.zip"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Cari & ekstrak ZIP project
+        run: |
+          set -e
+          ZIP_FILE=$(find . -maxdepth 3 -iname "*.zip" | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "Tidak ada file .zip ditemukan di repo. Upload dulu zip project-nya."
+            exit 1
+          fi
+          echo "Pakai ZIP: $ZIP_FILE"
+
+          mkdir -p _extracted
+          unzip -o "$ZIP_FILE" -d _extracted > /dev/null
+
+          # Cari folder yang punya pubspec.yaml (bisa di root zip atau di
+          # dalam satu folder project, mis. centralvex_render/pubspec.yaml)
+          PROJECT_DIR=$(find _extracted -maxdepth 3 -iname "pubspec.yaml" -exec dirname {} \; | head -n 1)
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "pubspec.yaml tidak ketemu di dalam ZIP. Pastikan ZIP berisi project Flutter yang benar."
+            exit 1
+          fi
+          echo "Project ditemukan di: $PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: "zulu"
+          java-version: "17"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.24.0"
+          channel: "stable"
+
+      - name: flutter pub get
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter pub get
+
+      - name: Build APK release
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter build apk --release
+
+      - name: Upload APK sebagai artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: centralvex-render-apk
+          path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk
