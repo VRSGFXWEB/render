@@ -85,6 +85,32 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: flutter pub get
 
+      - name: Tambal plugin lama yang masih pakai proguard-android.txt
+        run: |
+          set -e
+          # Beberapa plugin pihak ketiga (flutter_inappwebview_android,
+          # kadang juga plugin lain) masih memanggil
+          # getDefaultProguardFile('proguard-android.txt'), yang sekarang
+          # DITOLAK KERAS oleh Android Gradle Plugin versi baru (harus pakai
+          # proguard-android-optimize.txt). Ini bug di plugin-nya sendiri,
+          # bukan di project kita, dan belum tentu sudah dirilis fix-nya di
+          # pub.dev -- jadi kita tambal langsung filenya di pub-cache
+          # sebelum build jalan.
+          FOUND=0
+          while IFS= read -r -d '' f; do
+            if grep -q "proguard-android\.txt" "$f"; then
+              sed -i \
+                -e "s/'proguard-android\.txt'/'proguard-android-optimize.txt'/g" \
+                -e "s/\"proguard-android\.txt\"/\"proguard-android-optimize.txt\"/g" \
+                "$f"
+              echo "Ditambal: $f"
+              FOUND=1
+            fi
+          done < <(find "$HOME/.pub-cache/hosted/pub.dev" -iname "build.gradle*" -print0 2>/dev/null)
+          if [ "$FOUND" -eq 0 ]; then
+            echo "Tidak ada file yang perlu ditambal (mungkin sudah fix di versi plugin saat ini)."
+          fi
+
       - name: Build APK release
         working-directory: ${{ env.PROJECT_DIR }}
         run: flutter build apk --release
