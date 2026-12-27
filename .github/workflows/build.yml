@@ -29,8 +29,6 @@ jobs:
           mkdir -p _extracted
           unzip -o "$ZIP_FILE" -d _extracted > /dev/null
 
-          # Cari folder yang punya pubspec.yaml (bisa di root zip atau di
-          # dalam satu folder project, mis. centralvex_render/pubspec.yaml)
           PROJECT_DIR=$(find _extracted -maxdepth 3 -iname "pubspec.yaml" -exec dirname {} \; | head -n 1)
           if [ -z "$PROJECT_DIR" ]; then
             echo "pubspec.yaml tidak ketemu di dalam ZIP. Pastikan ZIP berisi project Flutter yang benar."
@@ -50,6 +48,22 @@ jobs:
         with:
           flutter-version: "3.24.0"
           channel: "stable"
+
+      - name: Scaffold project Android (v2 embedding) lalu tempel file custom
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          set -e
+          # ZIP cuma berisi lib/ + pubspec.yaml + (opsional) android-overlay/,
+          # bukan project Android lengkap. `flutter create .` mengisi semua
+          # file wajib (build.gradle, MainActivity, gradle wrapper, dst)
+          # dengan v2 embedding yang benar, tanpa menimpa lib/ & pubspec.yaml
+          # yang sudah ada.
+          flutter create --platforms=android --org com.centralvex .
+
+          if [ -d "android-overlay" ]; then
+            echo "Menempel android-overlay/ ke android/ ..."
+            cp -rf android-overlay/. android/
+          fi
 
       - name: flutter pub get
         working-directory: ${{ env.PROJECT_DIR }}
